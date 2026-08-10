@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,12 +81,10 @@ fun TicTacToeBoard(
     BoxWithConstraints(modifier = modifier.aspectRatio(1f)) {
         val cellSize = maxWidth / size
 
-        // Pre-allocate scales so Compose doesn't re-instantiate array structures on every recomposition
         val cellScales = remember(size) {
             List(size) { List(size) { Animatable(0f) } }
         }
 
-        // Trigger animations for grid interactions
         for (r in 0 until size) {
             for (c in 0 until size) {
                 val isFilled = board.get(r, c) != CellState.EMPTY
@@ -106,11 +104,11 @@ fun TicTacToeBoard(
             }
         }
 
-        // Main Board Rendering Surface
+        // Canvas Rendering Layer
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cellPx = cellSize.toPx()
 
-            // Draw grid dividers
+            // Grid Lines
             for (i in 1 until size) {
                 val pos = i * cellPx
                 drawLine(
@@ -129,7 +127,7 @@ fun TicTacToeBoard(
                 )
             }
 
-            // Highlight AI Hint Target
+            // AI Hint Target
             hint?.let { (r, c) ->
                 drawRect(
                     color = hintColor.copy(alpha = hintAlpha),
@@ -138,7 +136,7 @@ fun TicTacToeBoard(
                 )
             }
 
-            // Draw Player Marks (X / O)
+            // X and O Symbols
             for (r in 0 until size) {
                 for (c in 0 until size) {
                     val cell = board.get(r, c)
@@ -199,41 +197,55 @@ fun TicTacToeBoard(
             }
         }
 
-        // Active Move Quality Badge Overlay
+        // Material 3 Styled Move Quality Annotation Badge Overlay
         AnimatedVisibility(
             visible = activeAnnotation != null,
-            enter = scaleIn() + fadeIn(),
+            enter = scaleIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
             exit = scaleOut() + fadeOut()
         ) {
             activeAnnotation?.let { record ->
                 if (record.annotation.symbol.isNotEmpty()) {
                     val (r, c) = record.position
-                    val badgeColor = getAnnotationColor(record.annotation)
-                    val badgeSize = cellSize * 0.32f
+                    val style = getAnnotationStyle(record.annotation)
+                    val badgeSize = cellSize * 0.36f
 
-                    Box(
+                    Surface(
                         modifier = Modifier
                             .size(badgeSize)
                             .offset(
-                                x = cellSize * (c + 1) - badgeSize * 0.8f,
-                                y = cellSize * r - badgeSize * 0.2f
-                            )
-                            .background(badgeColor, CircleShape)
-                            .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
-                        contentAlignment = Alignment.Center
+                                x = cellSize * (c + 1) - badgeSize * 0.85f,
+                                y = cellSize * r - badgeSize * 0.15f
+                            ),
+                        shape = CircleShape,
+                        color = style.containerColor,
+                        contentColor = style.contentColor,
+                        shadowElevation = 4.dp,
+                        tonalElevation = 2.dp
                     ) {
-                        Text(
-                            text = record.annotation.symbol,
-                            color = Color.White,
-                            fontSize = (badgeSize.value * 0.45f).sp,
-                            fontWeight = FontWeight.Black
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .border(
+                                    width = 1.5.dp,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = record.annotation.symbol,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Black,
+                                fontSize = (badgeSize.value * 0.48f).sp,
+                                letterSpacing = (-0.5).sp
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Clean Touch Intercept Grid Layer
+        // Invisible Touch Target Grid
         Column(modifier = Modifier.fillMaxSize()) {
             for (r in 0 until size) {
                 Row(modifier = Modifier.weight(1f)) {
@@ -254,13 +266,44 @@ fun TicTacToeBoard(
     }
 }
 
+// Material 3 Color Style Mapping
+private data class AnnotationStyle(
+    val containerColor: Color,
+    val contentColor: Color
+)
+
 @Composable
-private fun getAnnotationColor(annotation: MoveAnnotation): Color = when (annotation) {
-    MoveAnnotation.BRILLIANT -> Color(0xFF00C853)
-    MoveAnnotation.BEST -> Color(0xFF64DD17)
-    MoveAnnotation.EXCELLENT -> Color(0xFFAEEA00)
-    MoveAnnotation.GOOD -> MaterialTheme.colorScheme.primary
-    MoveAnnotation.INACCURACY -> Color(0xFFFFD600)
-    MoveAnnotation.MISTAKE -> Color(0xFFFFAB00)
-    MoveAnnotation.BLUNDER -> MaterialTheme.colorScheme.error
+private fun getAnnotationStyle(annotation: MoveAnnotation): AnnotationStyle {
+    val isDark = MaterialTheme.colorScheme.background.red < 0.5f // Simple dark theme detection check
+
+    return when (annotation) {
+        MoveAnnotation.BRILLIANT -> AnnotationStyle(
+            containerColor = if (isDark) Color(0xFF1B5E20) else Color(0xFFC8E6C9),
+            contentColor = if (isDark) Color(0xFFA5D6A7) else Color(0xFF1B5E20)
+        )
+        MoveAnnotation.BEST -> AnnotationStyle(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+        MoveAnnotation.EXCELLENT -> AnnotationStyle(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+        )
+        MoveAnnotation.GOOD -> AnnotationStyle(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
+        MoveAnnotation.INACCURACY -> AnnotationStyle(
+            containerColor = if (isDark) Color(0xFFF57F17) else Color(0xFFFFECB3),
+            contentColor = if (isDark) Color(0xFFFFF8E1) else Color(0xFFE65100)
+        )
+        MoveAnnotation.MISTAKE -> AnnotationStyle(
+            containerColor = if (isDark) Color(0xFFE65100) else Color(0xFFFFE0B2),
+            contentColor = if (isDark) Color(0xFFFFF3E0) else Color(0xFFBF360C)
+        )
+        MoveAnnotation.BLUNDER -> AnnotationStyle(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+        )
+    }
 }
